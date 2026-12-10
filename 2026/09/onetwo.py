@@ -5,6 +5,7 @@ w = len(pcb_[0])
 h = len(pcb_)
 
 def get_neighbors(pcb, y, x):
+    # pretend there are blocks all around the board
     top = right = bottom = left = '#'
     if y > 0:
         top = pcb[y-1][x]
@@ -17,6 +18,7 @@ def get_neighbors(pcb, y, x):
     return top, right, bottom, left
 
 def what_fits(pcb, y, x):
+    # return what values this field can take at all, by way of excluding what can't possibly match
     assert pcb[y][x] == '.'
     t, r, b, l = get_neighbors(pcb, y, x)
     fits = set('-|LJF7')
@@ -41,6 +43,7 @@ def what_fits(pcb, y, x):
     return list(fits)
 
 def deduct(pcb):
+    # just fill in the obvious cases where only a single piece is allowed at all
     dead = False
     while not dead:
         dead = True
@@ -64,190 +67,12 @@ def calc_time(pcb):
             one += t * factor
     return one
 
-def copy_pcb(pcb):
-    return [x[:] for x in pcb]
-
-def print_pcb(pcb, replace=False):
-    UP = '\033[F'
-    NICE = {'-': '─', '|': '│', 'L': '└', 'F': '┌', '7': '┐', 'J': '┘', '.': '·', '#': '▒'}
-    if replace:
-        print(UP*len(pcb), end='')
-    for l in pcb:
-        print(''.join(NICE[c] for c in l))
-
 deduct(pcb_)
-if 1:
-    print_pcb(pcb_)
 one = calc_time(pcb_)
 print('one', one)
 
-def check_connected_circle(pcb):
-    # flood from top-left corner
-    todo = [(0,0)]
-    tagged = copy_pcb(pcb)
-    while todo:
-        y, x = todo.pop(0)
-        if tagged[y][x] == '#':
-            continue
-        tagged[y][x] = '#'
-        p = pcb[y][x]
-        if p in '|JL':
-            todo.append((y-1, x))
-        if p in '-LF':
-            todo.append((y, x+1))
-        if p in '|F7':
-            todo.append((y+1, x))
-        if p in '-7J':
-            todo.append((y, x-1))
-    return all(all(x=='#' for x in l) for l in tagged)
-
-def deduct_recursive(pcb, rest):
-    print(rest)
-    # solve all that are obvious
-    deduct(pcb)
-
-    # find the field with the least number of options
-    min_fits = 'x'*10
-    min_pos = None, None
-    for y in range(h):
-        for x in range(w):
-            if pcb[y][x] == '.':
-                fits = what_fits(pcb, y, x)
-                if len(fits) < len(min_fits):
-                    min_fits = fits
-                    min_pos = y, x
-                    if len(min_fits) == 2:
-                        # can't be less than 2 or deduct would have filled it
-                        break
-        if len(min_fits) == 2:
-            break
-
-    if len(min_fits) == 10:
-        # no open field, pcb is solved if it is connected
-        if check_connected_circle(pcb):
-            return pcb
-        else:
-            return False
-
-    for f in min_fits:
-        test_pcb = copy_pcb(pcb)
-        test_pcb[min_pos[0]][min_pos[1]] = f
-        result = deduct_recursive(test_pcb, rest-1)
-        if result:
-            # found it
-            return result
-    else:
-        # none of the options worked, must be a dead end
-        return False
-
-
-if 0:
-    x = sum(l.count('.') for l in one_pcb)
-    solved = deduct_recursive(one_pcb, x)
-    if 1:
-        for l in solved:
-            print(''.join(l))
-    two = calc_time(solved)
-    print('two', two)
-
-def find_next_open(pcb):
-    found = None
-    for y in range(h):
-        for x in range(w):
-            if pcb[y][x] == '.':
-                fits = what_fits(pcb, y, x)
-                if len(fits) == 2:
-                    # must be one connected side and one blocked side
-                    found = (y, x)
-                    break
-                elif len(fits) == 3:
-                    neighbors = get_neighbors(pcb, y, x)
-                    if neighbors.count('#') == 0:
-                        # must be one connected side and three open sides
-                        found = (y, x)
-                        break
-        if found:
-            break
-    assert found
-    return found
-
-def field_bad(pcb, y, x):
-    if y < 0 or y >= h or x < 0 or x >= w:
-        return False
-    if pcb[y][x] != '.':
-        return False
-    return len(what_fits(pcb, y, x)) == 0
-
-# takes too long :-(
-if 0:
-    # at this point all obvious candidates are filled
-    y, x = 0, 0    # start in the top left (always F)
-    yi, xi = -1, 0  # pretend we walk up into that F so we start going right
-    #path = [(0, 0, False)]
-    #l = 1
-    #lmax = h*w - sum(t.count('#') for t in pcb_)
-    stack = []
-    ttt = 0
-    while True:
-        ttt += 1
-        if ttt == 1000:
-            ttt = 0
-            print(len(stack))
-        #print('###########')
-        #for l in pcb_:
-        #    print(''.join(l))
-        #print(y, x, len(stack))
-        # follow the path if possible
-        while True:
-            p = pcb_[y][x]
-            if p in '|-':
-                pass
-            elif p in 'L7':
-                yi, xi = xi, yi
-            elif p in 'FJ':
-                yi, xi = -xi, -yi
-            elif p == '.':
-                break
-            y, x = y+yi, x+xi
-            if y == 0 and x == 0:
-                # back at the start!
-                break
-
-        # back at the start?
-        if y == 0 and x == 0:
-            #print('checking connected circle')
-            if check_connected_circle(pcb_):
-                break
-
-        # empty field? fork options
-        elif p == '.':
-            fits = what_fits(pcb_, y, x)
-            if fits:
-                stack.append((y, x, yi, xi, fits))
-
-        # if we get here then either the current path goes nowhere, or we have a new fork
-        # either way, select the next option from the top of the stack
-        # if the top of the stack has no options left, go one more step back
-        ok = False
-        while not ok:
-            y, x, yi, xi, fits = stack.pop()
-            #print(f'  at {y},{x} fits {fits}')
-            while fits:
-                pcb_[y][x] = fits.pop()
-                #print(f'  trying {pcb_[y][x]} at {y},{x}')
-                # only continue with an option if it does not invalidate any empty neighboring field
-                if field_bad(pcb_, y-1, x) or field_bad(pcb_, y+1, x) or field_bad(pcb_, y, x-1) or field_bad(pcb_, y, x+1):
-                    #print('  field_bad')
-                    pcb_[y][x] = '.'
-                else:
-                    stack.append((y, x, yi, xi, fits))
-                    ok = True
-                    break
-            else:
-                # we're out of options here, pop the next frame
-                pcb_[y][x] = '.'
-
 def piece_neighbors(pcb, y, x):
+    # return a 2-tuple of coordinates for the two neighbors that this field connects
     p = pcb[y][x]
     if p == '-':
         return ((y, x-1), (y, x+1))
@@ -265,8 +90,8 @@ def piece_neighbors(pcb, y, x):
         print(p)
         raise Exception
 
-# color the paths
 def do_color(pcb, colors, y, x, c):
+    # flood assign all pieces on the path with (y,x) to color c
     todo = [(y, x)]
     done = set()
     while todo:
@@ -281,6 +106,7 @@ def do_color(pcb, colors, y, x, c):
         colors[y][x] = c
         todo.extend(piece_neighbors(pcb, y, x))
 
+# do the initial coloring, each existing path gets a separate color
 colors = [[0] * w for _ in range(h)]
 next_color = 1
 for y in range(h):
@@ -290,10 +116,12 @@ for y in range(h):
             next_color += 1
 
 def color_set(pcb, y, x):
+    # fix path coloring after a piece was placed at y, x
     n1, n2 = piece_neighbors(pcb, y, x)
     c1 = colors[n1[0]][n1[1]]
     c2 = colors[n2[0]][n2[1]]
     if c1 == 0 and c2 == 0:
+        # no neighbor yet, piece gets a new color
         global next_color
         colors[y][x] = next_color
         next_color += 1
@@ -301,21 +129,19 @@ def color_set(pcb, y, x):
         colors[y][x] = c1
     elif c1 == 0:
         colors[y][x] = c2
-    else:  # connecting two diff colors
+    else:
+        # connecting two diff colors, switch c2 to c1
         colors[y][x] = c1
         for y in range(h):
             for x in range(w):
                 if colors[y][x] == c2:
                     colors[y][x] = c1
 
-
-def deduct_with_color(pcb, debug=False):
+def deduct_with_color(pcb):
+    # fill in obvious cases AND do some look-ahead to fill the rest
     dead = False
     while not dead:
         dead = True
-        if debug:
-            print('-------------------------------------------------')
-            print_pcb(pcb)
         for y in range(h):
             for x in range(w):
                 if pcb[y][x] == '.':
@@ -328,14 +154,10 @@ def deduct_with_color(pcb, debug=False):
                         dead = False
                     elif len(fits) == 2:
                         # multiple pieces could fit, let's see if we can exclude one with lookahead
-                        # if exactly two pieces fit, then each must connect to an empty field
-                        if debug:
-                            print('two options at', y, x, fits)
+                        # if exactly two pieces fit, then there must be one connected and at least one open neighbor
                         really_fits = []
                         for f in fits:
                             # assume we put this piece in here, what gets connected?
-                            if debug:
-                                print(f'  trying {f}')
                             pcb[y][x] = f
                             cexist = cnew = None
                             for yn, xn in piece_neighbors(pcb, y, x):
@@ -344,26 +166,20 @@ def deduct_with_color(pcb, debug=False):
                                     assert cexist == None
                                     cexist = colors[yn][xn]
                                 else:
-                                    # this is the empty neighbor
+                                    # this is the empty neighbor. Are we forcing this one now?
                                     assert cnew == None
                                     fits_n = what_fits(pcb, yn, xn)
-                                    if debug:
-                                        print(f'    next neighbor at {yn} {xn} fits {fits_n}')
                                     if len(fits_n) == 1:
                                         # the first piece would force this neigbor piece!
+                                        # if it then connects to another already connected piece, we can check path coloring
                                         pcb[yn][xn] = fits_n[0]
                                         for ynn, xnn in piece_neighbors(pcb, yn, xn):
-                                            print(f'    next neighbor connects to {ynn} {xnn} color {colors[ynn][xnn]}')
                                             if not (ynn == y and xnn == x):
                                                 assert cnew == None
                                                 cnew = colors[ynn][xnn]
                                         pcb[yn][xn] = '.'
-                            if debug:
-                                print(f'    cexist={cexist} cnew={cnew}')
                             if cexist != cnew:
                                 really_fits.append(f)
-                        if debug:
-                            print(f'  result: {really_fits}')
                         if len(really_fits) == 1:
                             pcb[y][x] = really_fits[0]
                             color_set(pcb, y, x)
@@ -371,21 +187,6 @@ def deduct_with_color(pcb, debug=False):
                         else:
                             pcb[y][x] = '.' 
 
-
 deduct_with_color(pcb_)
-problem = False
-for l in pcb_:
-    if '.' in l:
-        problem = True
-    print(''.join(l))
-if problem:
-    deduct_with_color(pcb_, debug=True)
-if 0:
-    for l in colors:
-        print(l)
 two = calc_time(pcb_)
 print('two', two)
-if problem:
-    print('PROBLEM')
-
-# 8677380303 too low
