@@ -62,6 +62,10 @@ for region in regions:
 print('one', one)
 
 def build_distances(region, shelters):
+    # manhattan distances does not penalize enough for complex wall setups, causing
+    # the implementation to get lost in paths going that are nominally closer to the
+    # shelter, but actually further away from it
+    # using the actual distance in steps for each field protects from that
     h = len(region)
     w = len(region[0])
     distances = [[None] * w for _ in range(h)]
@@ -82,58 +86,49 @@ def solve_region_broadcast(region):
     robots = find_robots(region)
     distances = build_distances(region, shelters)
 
+    # steps already taken
     pathlen = 0
+    # steps for the robot with the furthest distance from the shelter
     badness = max(distances[y][x] for y,x in robots)
 
-    shortest_path = {}
-    min_solution = None
-    heap = [(badness, pathlen, robots)]
-    i = 0
+    shortest_path = {}  # keyed by the placement of all robots
+    # the A* weight is the lower boundary of total steps that the path will need
+    # this includes steps already taken (pathlen) AND steps still to take (at least badness)
+    heap = [(badness+pathlen, pathlen, robots)]
     while heap:
-        i += 1
-        #print(len(heap), heap[0])
-        if i == 50000:
-            i = 0
-            print(len(heap), heap[0][0], heap[0][1], min_solution, len(shortest_path))
-
         _, pathlen, robots = heapq.heappop(heap)
 
-        if min_solution and min_solution < pathlen:
-            continue
         t = tuple(robots)
         if t in shortest_path and shortest_path[t] <= pathlen:
+            # some other path already had all the robots in the exact same spots, but
+            # with the same or fewer steps, so no value in continuing this here now
             continue
         else:
+            # this is a new robot placement, or a shorter path
             shortest_path[t] = pathlen
 
-        if all(r==s for r, s in zip(robots, shelters)):
-            if min_solution:
-                min_solution = min(min_solution, pathlen)
-            else:
-                min_solution = pathlen
-            #print('found solution len', len(path))
-            #print(path)
-            #continue
-            break
-
         # try all directions
-        for step, oy, ox in (('D', 1, 0), ('R', 0, 1), ('U', -1, 0), ('L', 0, -1)):
+        for oy, ox in ((1, 0), (0, 1), (-1, 0), (0, -1)):
             newrobots = []
             moved = len(robots)
             for y, x in robots:
                 ny, nx = y+oy, x+ox
                 if region[ny][nx] == '#':
+                    # stand still if in front of a wall
                     moved -= 1
                     ny, nx = y, x
                 newrobots.append((ny, nx))
-            if moved:
+            if moved:  # any robot moved
                 newbadness = max(distances[y][x] for y,x in newrobots)
-                heapq.heappush(heap, (newbadness+pathlen+1, pathlen+1, newrobots))
+                newpathlen = pathlen + 1
+                if newbadness == 0:
+                    # the new position has them all in their shelters
+                    return newpathlen
+                heapq.heappush(heap, (newbadness+newpathlen, newpathlen, newrobots))
             
-    return min_solution
+    raise Exception
 
 two = 1
 for region in regions:
-    print('########################')
     two *= solve_region_broadcast(region)
 print('two', two)
