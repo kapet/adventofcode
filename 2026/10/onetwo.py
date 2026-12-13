@@ -1,3 +1,5 @@
+import heapq
+
 regions = []
 region = []
 for l in open('2026/10/input.txt'):
@@ -59,21 +61,29 @@ for region in regions:
     one *= solve_region(region)
 print('one', one)
 
-def max_manhattan_distance(robots, shelters):
-    d = 0
-    for r, s in zip(robots, shelters):
-        d = max(d, (s[0]-r[0]) + (s[1]-r[1]))
-    return d
-
-import heapq
+def build_distances(region, shelters):
+    h = len(region)
+    w = len(region[0])
+    distances = [[None] * w for _ in range(h)]
+    todo = [(y,x,0) for y,x in shelters]
+    while todo:
+        y, x, d = todo.pop(0)
+        if 0 <= y < h and 0 <= x < w and region[y][x] in '.S@' and distances[y][x] == None:
+            distances[y][x] = d
+            todo.append((y-1, x, d+1))
+            todo.append((y+1, x, d+1))
+            todo.append((y, x-1, d+1))
+            todo.append((y, x+1, d+1))
+    return distances
 
 def solve_region_broadcast(region):
     # first robot goes to first shelter, etc.
     shelters = find_robots(region, shelter=True)
-
     robots = find_robots(region)
+    distances = build_distances(region, shelters)
+
     pathlen = 0
-    badness = max_manhattan_distance(robots, shelters)
+    badness = max(distances[y][x] for y,x in robots)
 
     shortest_path = {}
     min_solution = None
@@ -117,7 +127,7 @@ def solve_region_broadcast(region):
                     ny, nx = y, x
                 newrobots.append((ny, nx))
             if moved:
-                newbadness = max_manhattan_distance(newrobots, shelters)
+                newbadness = max(distances[y][x] for y,x in newrobots)
                 heapq.heappush(heap, (newbadness+pathlen+1, pathlen+1, newrobots))
             
     return min_solution
