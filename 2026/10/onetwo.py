@@ -72,44 +72,42 @@ def solve_region_broadcast(region):
     shelters = find_robots(region, shelter=True)
 
     robots = find_robots(region)
-    path = []
+    pathlen = 0
     badness = max_manhattan_distance(robots, shelters)
 
     shortest_path = {}
     min_solution = None
-    heap = [(badness*10+len(path), path, robots)]
+    heap = [(badness, pathlen, robots)]
     i = 0
     while heap:
         i += 1
         #print(len(heap), heap[0])
         if i == 50000:
             i = 0
-            print(len(heap), heap[0][0], len(heap[0][1]), min_solution, len(shortest_path))
+            print(len(heap), heap[0][0], heap[0][1], min_solution, len(shortest_path))
 
-        _, path, robots = heapq.heappop(heap)
+        _, pathlen, robots = heapq.heappop(heap)
 
-        n = len(path)
-        if min_solution and min_solution < n:
+        if min_solution and min_solution < pathlen:
             continue
         t = tuple(robots)
-        if t in shortest_path and shortest_path[t] < n:
+        if t in shortest_path and shortest_path[t] <= pathlen:
             continue
         else:
-            shortest_path[t] = n
+            shortest_path[t] = pathlen
 
         if all(r==s for r, s in zip(robots, shelters)):
             if min_solution:
-                min_solution = min(min_solution, len(path))
+                min_solution = min(min_solution, pathlen)
             else:
-                min_solution = len(path)
+                min_solution = pathlen
             #print('found solution len', len(path))
             #print(path)
-            continue
+            #continue
             break
 
         # try all directions
         for step, oy, ox in (('D', 1, 0), ('R', 0, 1), ('U', -1, 0), ('L', 0, -1)):
-            newpath = path[:] + [step]
             newrobots = []
             moved = len(robots)
             for y, x in robots:
@@ -120,7 +118,7 @@ def solve_region_broadcast(region):
                 newrobots.append((ny, nx))
             if moved:
                 newbadness = max_manhattan_distance(newrobots, shelters)
-                heapq.heappush(heap, (newbadness*10+len(newpath), newpath, newrobots))
+                heapq.heappush(heap, (newbadness+pathlen+1, pathlen+1, newrobots))
             
     return min_solution
 
